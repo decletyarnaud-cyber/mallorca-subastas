@@ -1,10 +1,36 @@
-# CLAUDE.md
+# CLAUDE.md - Mallorca Subastas
 
-This file provides guidance to Claude Code when working with this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with this repository.
 
 ## Project Overview
 
 Mallorca Subastas is a real estate auction tracker for Mallorca, Balearic Islands, Spain. It scrapes auction listings from the official BOE (Boletín Oficial del Estado) portal, compares prices against market data, and provides opportunity scoring.
+
+## Service Info
+
+| Property | Value |
+|----------|-------|
+| **Service Name** | mallorca |
+| **Port** | 8503 |
+| **Type** | Streamlit |
+| **URL** | http://localhost:8503 |
+| **GitHub** | https://github.com/decletyarnaud-cyber/mallorca-subastas |
+| **launchd** | `com.ade.mallorca-subastas` |
+
+### Service Management
+
+```bash
+# Via pctl (recommended)
+pctl start mallorca
+pctl stop mallorca
+pctl restart mallorca
+pctl logs mallorca
+pctl open mallorca
+
+# Direct launchctl
+launchctl load ~/Library/LaunchAgents/com.ade.mallorca-subastas.plist
+launchctl unload ~/Library/LaunchAgents/com.ade.mallorca-subastas.plist
+```
 
 ## Commands
 
@@ -14,17 +40,18 @@ pip install -r requirements.txt
 
 # CLI commands (via main.py)
 python main.py scrape         # Scrape auctions from BOE portal
-python main.py web            # Start Streamlit web interface (localhost:8502)
+python main.py web            # Start Streamlit web interface (localhost:8503)
 python main.py stats          # Show database statistics
 python main.py init-prices    # Initialize market price references
 
-# Direct web start
-streamlit run src/web/app.py --server.port 8502
+# Direct Streamlit start
+streamlit run src/web/app.py --server.port 8503
 ```
 
 ## Architecture
 
 ### Data Flow
+
 ```
 BOE Portal Scraper → Database (SQLite) → Analysis (Market comparison) → Web UI
 ```
@@ -43,39 +70,62 @@ BOE Portal Scraper → Database (SQLite) → Analysis (Market comparison) → We
 - `Database` (SQLite): Tables for subastas, adjudicaciones, precios_mercado
 - Core models: `Subasta`, `AdjudicationResult`, `MarketPrice`
 
-**Web** (`src/web/app.py`): Streamlit dashboard with active auctions, price analysis, historical results
+**Web** (`src/web/app.py`):
+- Streamlit dashboard
+- Active auctions listing
+- Price analysis
+- Historical results
 
 ### Key Data Models
 
-`Subasta` (Auction):
-- boe_id, direccion, codigo_postal, municipio
-- tipo_bien (Vivienda, Piso, Casa, etc.)
-- valor_tasacion (appraisal), valor_subasta (starting price)
-- deposito_requerido (5% deposit)
-- precio_adjudicacion (final sale price)
-- estado (Abierta, Celebrándose, Finalizada)
-- ocupado (occupied status), cargas (existing charges)
+**Subasta** (Auction):
+- `boe_id` - BOE unique identifier
+- `direccion`, `codigo_postal`, `municipio` - Location
+- `tipo_bien` - Property type (Vivienda, Piso, Casa, etc.)
+- `valor_tasacion` - Appraisal value
+- `valor_subasta` - Starting price (usually 70% of appraisal)
+- `deposito_requerido` - Required deposit (5%)
+- `precio_adjudicacion` - Final sale price
+- `estado` - Status (Abierta, Celebrándose, Finalizada)
+- `ocupado` - Occupied status
+- `cargas` - Existing charges/liens
 
-### Spanish Auction System
+## Spanish Auction System
 
 The BOE Portal (subastas.boe.es) is Spain's official auction platform:
-- 20-day online bidding process
-- 5% deposit required (minimum 76h before closing)
-- Starting price usually 70% of appraisal value
-- Full payment within 20-40 days of winning
-- Additional costs: ITP (8-10%), notary, registry
 
-### Configuration
+| Aspect | Details |
+|--------|---------|
+| **Bidding Period** | 20 days online |
+| **Deposit** | 5% (minimum 76h before closing) |
+| **Starting Price** | Usually 70% of appraisal |
+| **Payment Deadline** | 20-40 days after winning |
+| **Additional Costs** | ITP (8-10%), notary, registry |
 
-Settings in `config/settings.py`:
-- MUNICIPALITIES: Mallorca towns and postal codes
-- MARKET_PRICES_M2: Reference prices by zone
-- BOE_PORTAL: Portal URLs and province code (07 = Illes Balears)
-- ANALYSIS_THRESHOLDS: Opportunity scoring parameters
+## Configuration
 
-## Language Note
+### config/settings.py
 
-This project uses Spanish for domain terms (subasta, adjudicación, valor tasación, puja). Code combines Spanish domain terms with English programming conventions.
+```python
+MUNICIPALITIES = {
+    "Palma de Mallorca": ["07001", "07003", ...],
+    "Calvià": ["07181", ...],
+    "Manacor": ["07500", ...],
+    ...
+}
+
+MARKET_PRICES_M2 = {
+    "Palma Centro": 4500,
+    "Son Vida": 6000,
+    "Calvià": 5000,
+    ...
+}
+
+BOE_PORTAL = {
+    "base_url": "https://subastas.boe.es",
+    "province_code": "07"  # Illes Balears
+}
+```
 
 ## Data Sources
 
@@ -84,7 +134,7 @@ This project uses Spanish for domain terms (subasta, adjudicación, valor tasaci
 3. **AlertaSubastas** - Aggregator with historical data
 4. **INE** - Official statistics
 
-## Key Differences from French System (immo-agent)
+## Comparison with French System
 
 | Aspect | France (immo-agent) | Spain (mallorca-subastas) |
 |--------|---------------------|---------------------------|
@@ -93,3 +143,24 @@ This project uses Spanish for domain terms (subasta, adjudicación, valor tasaci
 | Deposit | 10% of mise à prix | 5% of valor subasta |
 | Payment deadline | 2 months | 20-40 days |
 | Representation | Avocat required | Not required (online) |
+
+## Database
+
+SQLite database at `data/subastas.db`:
+
+```sql
+-- Main tables
+subastas (id, boe_id, direccion, valor_tasacion, valor_subasta, ...)
+adjudicaciones (id, subasta_id, precio_final, fecha, ...)
+precios_mercado (id, municipio, tipo_bien, precio_m2, ...)
+```
+
+## Language Note
+
+This project uses Spanish domain terms:
+- **subasta** = auction
+- **adjudicación** = award/sale
+- **valor tasación** = appraisal value
+- **puja** = bid
+- **cargas** = charges/liens
+- **ocupado** = occupied
